@@ -45,7 +45,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ onOpenAbout, onOpenPrivacy }
   const handleGoogleSignIn = async () => {
     resetMessages();
     setIsSubmitting(true);
-    await signInWithGoogle();
+    await signInWithGoogle(language);
     setIsSubmitting(false);
   };
 

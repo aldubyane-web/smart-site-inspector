@@ -1,7 +1,6 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer, type Firestore } from 'firebase/firestore';
-import firebaseConfig from '../firebase-applet-config.json';
 
 export enum OperationType {
   CREATE = 'create',
@@ -29,16 +28,48 @@ export interface FirestoreErrorInfo {
   };
 }
 
+const envApiKey = (import.meta.env.VITE_FIREBASE_API_KEY || '').trim();
+const envDatabaseId = (import.meta.env.VITE_FIREBASE_DATABASE_ID || '').trim();
+
+export const firebaseConfig = {
+  apiKey: envApiKey,
+  authDomain: 'smart-site-inspector.firebaseapp.com',
+  projectId: 'smart-site-inspector',
+  storageBucket: 'smart-site-inspector.firebasestorage.app',
+  messagingSenderId: '125761592240',
+  appId: '1:125761592240:web:8d983a58d093de41469475',
+  measurementId: 'G-YQCM0350BW',
+};
+
 export const isFirebaseConfigured = Boolean(
-  firebaseConfig &&
-    firebaseConfig.apiKey &&
-    firebaseConfig.projectId &&
-    firebaseConfig.projectId !== 'remixed-project-id'
+  firebaseConfig.apiKey &&
+    firebaseConfig.apiKey !== 'YOUR_FIREBASE_API_KEY' &&
+    firebaseConfig.projectId
 );
 
-const app: FirebaseApp = initializeApp(firebaseConfig);
-export const db: Firestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth: Auth = getAuth(app);
+let appInstance: FirebaseApp | null = null;
+let dbInstance: Firestore | null = null;
+let authInstance: Auth | null = null;
+
+if (isFirebaseConfigured) {
+  try {
+    appInstance = initializeApp(firebaseConfig);
+    dbInstance = envDatabaseId
+      ? getFirestore(appInstance, envDatabaseId)
+      : getFirestore(appInstance);
+    authInstance = getAuth(appInstance);
+  } catch (error) {
+    console.error('Firebase initialization failed:', error);
+    appInstance = null;
+    dbInstance = null;
+    authInstance = null;
+  }
+}
+
+export const app: FirebaseApp | null = appInstance;
+export const db: Firestore | null = dbInstance;
+export const auth: Auth | null = authInstance;
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -50,13 +81,13 @@ export function handleFirestoreError(
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
+      userId: auth?.currentUser?.uid,
+      email: auth?.currentUser?.email,
+      emailVerified: auth?.currentUser?.emailVerified,
+      isAnonymous: auth?.currentUser?.isAnonymous,
+      tenantId: auth?.currentUser?.tenantId,
       providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
+        auth?.currentUser?.providerData?.map((provider) => ({
           providerId: provider.providerId,
           email: provider.email,
         })) || [],
@@ -69,16 +100,16 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
-  if (!isFirebaseConfigured) return;
+  if (!isFirebaseConfigured || !db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.error('Please check your Firebase configuration for smart-site-inspector.');
     }
   }
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && isFirebaseConfigured) {
   void testConnection();
 }

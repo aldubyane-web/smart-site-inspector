@@ -81,6 +81,7 @@ function clampStr(val: string | undefined | null, maxLen: number): string {
 }
 
 function isVerifiedFirebaseSession(uid: string): boolean {
+  if (!auth || !db) return false;
   const current = auth.currentUser;
   return Boolean(current && current.uid === uid && current.emailVerified);
 }
@@ -93,7 +94,7 @@ function timestampToMs(ts: unknown): number {
 }
 
 export async function fetchUserProfileFromCloud(uid: string): Promise<CloudUserProfile | null> {
-  if (!isVerifiedFirebaseSession(uid)) return null;
+  if (!isVerifiedFirebaseSession(uid) || !db) return null;
   const safeUid = sanitizeId(uid);
   const path = `users/${safeUid}`;
   try {
@@ -114,7 +115,7 @@ export async function ensureUserProfileInCloud(profile: {
   provider: 'google' | 'password';
   acceptedPrivacyPolicy: boolean;
 }): Promise<void> {
-  if (!isVerifiedFirebaseSession(profile.uid)) return;
+  if (!isVerifiedFirebaseSession(profile.uid) || !db) return;
   const safeUid = sanitizeId(profile.uid);
   const ref = doc(db, 'users', safeUid);
   const path = `users/${safeUid}`;
@@ -154,7 +155,7 @@ export async function updateUserProfileInCloud(
   uid: string,
   updates: { fullName: string; organizationName: string; licenseNumber: string }
 ): Promise<void> {
-  if (!isVerifiedFirebaseSession(uid)) return;
+  if (!isVerifiedFirebaseSession(uid) || !db) return;
   const safeUid = sanitizeId(uid);
   const ref = doc(db, 'users', safeUid);
   const path = `users/${safeUid}`;
@@ -175,7 +176,7 @@ export async function saveInspectionSummaryToCloud(
   result: InspectionResult,
   blueprintName?: string
 ): Promise<void> {
-  if (!isVerifiedFirebaseSession(uid)) return;
+  if (!isVerifiedFirebaseSession(uid) || !db) return;
   const safeUid = sanitizeId(uid);
   const docId = sanitizeId(`insp_${Date.now()}`);
   const path = `users/${safeUid}/inspections/${docId}`;
@@ -210,7 +211,7 @@ export async function saveInspectionSummaryToCloud(
 }
 
 export async function fetchUserInspectionsFromCloud(uid: string): Promise<CloudInspectionSummary[]> {
-  if (!isVerifiedFirebaseSession(uid)) return [];
+  if (!isVerifiedFirebaseSession(uid) || !db) return [];
   const safeUid = sanitizeId(uid);
   const path = `users/${safeUid}/inspections`;
   try {
@@ -261,7 +262,7 @@ export async function saveProjectToCloud(
     permitNumber?: string;
   }
 ): Promise<void> {
-  if (!isVerifiedFirebaseSession(uid)) return;
+  if (!isVerifiedFirebaseSession(uid) || !db) return;
   const safeUid = sanitizeId(uid);
   const docId = sanitizeId(project.id || `proj_${Date.now()}`);
   const path = `users/${safeUid}/projects/${docId}`;
@@ -283,7 +284,7 @@ export async function saveProjectToCloud(
 }
 
 export async function fetchUserProjectsFromCloud(uid: string): Promise<CloudEngineerProject[]> {
-  if (!isVerifiedFirebaseSession(uid)) return [];
+  if (!isVerifiedFirebaseSession(uid) || !db) return [];
   const safeUid = sanitizeId(uid);
   const path = `users/${safeUid}/projects`;
   try {
@@ -318,7 +319,7 @@ export async function saveBlueprintMetadataToCloud(
   uid: string,
   bp: LibraryBlueprintItem
 ): Promise<void> {
-  if (!isVerifiedFirebaseSession(uid)) return;
+  if (!isVerifiedFirebaseSession(uid) || !db) return;
   const safeUid = sanitizeId(uid);
   const docId = sanitizeId(bp.id || `bp_${Date.now()}`);
   const path = `users/${safeUid}/blueprints/${docId}`;
@@ -339,7 +340,7 @@ export async function saveBlueprintMetadataToCloud(
 }
 
 export async function deleteAllUserCloudData(uid: string): Promise<void> {
-  if (!isVerifiedFirebaseSession(uid)) return;
+  if (!isVerifiedFirebaseSession(uid) || !db) return;
   const safeUid = sanitizeId(uid);
   const subcollections = ['inspections', 'projects', 'blueprints'] as const;
 

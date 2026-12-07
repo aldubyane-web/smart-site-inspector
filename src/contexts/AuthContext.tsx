@@ -46,7 +46,7 @@ interface AuthContextValue {
   cloudInspections: CloudInspectionSummary[];
   cloudProjects: CloudEngineerProject[];
   isSyncingData: boolean;
-  signInWithGoogle: () => Promise<boolean>;
+  signInWithGoogle: (lang?: 'ar' | 'en') => Promise<boolean>;
   signInWithEmail: (email: string, password: string, lang?: 'ar' | 'en') => Promise<boolean>;
   signUpWithEmail: (params: {
     fullName: string;
@@ -146,15 +146,31 @@ function mapFirebaseAuthError(error: unknown, lang: 'ar' | 'en' = 'ar'): string 
       return isAr
         ? 'تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مجدداً.'
         : 'Network error. Please check your internet connection and try again.';
+    case 'auth/unauthorized-domain':
+      return isAr
+        ? 'نطاق التشغيل الحالي غير مضاف ضمن النطاقات المصرح بها (Authorized domains) في Firebase Authentication لمشروع smart-site-inspector.'
+        : 'The current domain is not listed under Authorized domains in Firebase Authentication for smart-site-inspector.';
+    case 'auth/invalid-api-key':
+    case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
+    case 'auth/configuration-not-found':
+      return isAr
+        ? 'مفتاح Firebase API (VITE_FIREBASE_API_KEY) غير صالح أو إعدادات Authentication غير مفعلة لمشروع smart-site-inspector.'
+        : 'The Firebase API key (VITE_FIREBASE_API_KEY) is invalid or Authentication is not enabled for smart-site-inspector.';
     case 'auth/requires-recent-login':
       return isAr
         ? 'لأسباب أمنية، يرجى تسجيل الخروج وإعادة تسجيل الدخول حديثاً ثم إعادة محاولة حذف الحساب.'
         : 'For security reasons, please sign out and sign in again before deleting your account.';
     default:
       return isAr
-        ? 'تعذر إتمام عملية المصادقة حالياً. يرجى المحاولة مرة أخرى.'
-        : 'Authentication could not be completed at this time. Please try again.';
+        ? 'تعذر إتمام عملية المصادقة حالياً. تحقق من الاتصال وإعدادات مشروع Firebase وحاول مرة أخرى.'
+        : 'Authentication could not be completed at this time. Please check your connection and Firebase settings and try again.';
   }
+}
+
+function getMissingConfigMessage(lang: 'ar' | 'en' = 'ar'): string {
+  return lang === 'ar'
+    ? 'لم يتم العثور على مفتاح VITE_FIREBASE_API_KEY لمشروع smart-site-inspector في متغيرات البيئة. يرجى إضافته في Settings > Secrets ثم إعادة تحميل التطبيق، أو استخدام الدخول التجريبي السريع.'
+    : 'VITE_FIREBASE_API_KEY for project smart-site-inspector was not found in environment variables. Please add it in Settings > Secrets and reload, or use Quick Demo Mode.';
 }
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -278,7 +294,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   useEffect(() => {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || !auth) {
       const savedDemo = readJsonStorage<AuthUser | null>(DEMO_SESSION_KEY, null);
       if (savedDemo) {
         setUser(savedDemo);
@@ -309,28 +325,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, [hydrateFromFirebaseUser, loadRecordsForUser]);
 
-  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
-    setAuthError(null);
-    if (!isFirebaseConfigured) {
-      setAuthError('إعدادات Firebase غير مكتملة حالياً.');
-      return false;
-    }
-    try {
-      const cred = await signInWithPopup(auth, googleProvider);
-      localStorage.removeItem(DEMO_SESSION_KEY);
-      await hydrateFromFirebaseUser(cred.user);
-      return true;
-    } catch (error) {
-      setAuthError(mapFirebaseAuthError(error, 'ar'));
-      return false;
-    }
-  }, [hydrateFromFirebaseUser]);
+  const signInWithGoogle = useCallback(
+    async (lang: 'ar' | 'en' = 'ar'): Promise<boolean> => {
+      setAuthError(null);
+      if (!isFirebaseConfigured || !auth) {
+        setAuthError(getMissingConfigMessage(lang));
+        return false;
+      }
+      try {
+        const cred = await signInWithPopup(auth, googleProvider);
+        localStorage.removeItem(DEMO_SESSION_KEY);
+        await hydrateFromFirebaseUser(cred.user);
+        return true;
+      } catch (error) {
+        setAuthError(mapFirebaseAuthError(error, lang));
+        return false;
+      }
+    },
+    [hydrateFromFirebaseUser]
+  );
 
   const signInWithEmail = useCallback(
     async (email: string, password: string, lang: 'ar' | 'en' = 'ar'): Promise<boolean> => {
       setAuthError(null);
-      if (!isFirebaseConfigured) {
-        setAuthError(lang === 'ar' ? 'إعدادات Firebase غير مكتملة.' : 'Firebase is not configured.');
+      if (!isFirebaseConfigured || !auth) {
+        setAuthError(getMissingConfigMessage(lang));
         return false;
       }
       try {
@@ -361,8 +380,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       lang?: 'ar' | 'en';
     }): Promise<{ ok: boolean; needsVerification?: boolean }> => {
       setAuthError(null);
-      if (!isFirebaseConfigured) {
-        setAuthError(lang === 'ar' ? 'إعدادات Firebase غير مكتملة.' : 'Firebase is not configured.');
+      if (!isFirebaseConfigured || !auth) {
+        setAuthError(getMissingConfigMessage(lang));
         return { ok: false };
       }
       try {
@@ -402,6 +421,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const sendPasswordReset = useCallback(
     async (email: string, lang: 'ar' | 'en' = 'ar'): Promise<boolean> => {
       setAuthError(null);
+      if (!isFirebaseConfigured || !auth) {
+        setAuthError(getMissingConfigMessage(lang));
+        return false;
+      }
       if (!email.trim()) {
         setAuthError(
           lang === 'ar' ? 'يرجى إدخال البريد الإلكتروني أولاً.' : 'Please enter your email address first.'
@@ -420,7 +443,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const resendVerificationEmail = useCallback(async (lang: 'ar' | 'en' = 'ar'): Promise<boolean> => {
-    if (!auth.currentUser) return false;
+    if (!auth?.currentUser) return false;
     try {
       await sendEmailVerification(auth.currentUser);
       return true;
@@ -481,7 +504,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       try {
-        if (auth.currentUser && auth.currentUser.displayName !== cleanName) {
+        if (auth?.currentUser && auth.currentUser.displayName !== cleanName) {
           await firebaseUpdateProfile(auth.currentUser, { displayName: cleanName });
         }
         if (user.emailVerified && isFirebaseConfigured) {
@@ -502,7 +525,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const signOutUser = useCallback(async () => {
     setAuthError(null);
     localStorage.removeItem(DEMO_SESSION_KEY);
-    if (auth.currentUser) {
+    if (auth?.currentUser) {
       try {
         await signOut(auth);
       } catch {
@@ -535,7 +558,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (user.emailVerified && isFirebaseConfigured) {
           await deleteAllUserCloudData(uid);
         }
-        if (auth.currentUser) {
+        if (auth?.currentUser) {
           await deleteUser(auth.currentUser);
         }
         setUser(null);
