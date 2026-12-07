@@ -146,10 +146,15 @@ function mapFirebaseAuthError(error: unknown, lang: 'ar' | 'en' = 'ar'): string 
       return isAr
         ? 'تعذر الاتصال بالخادم. تحقق من اتصالك بالإنترنت وحاول مجدداً.'
         : 'Network error. Please check your internet connection and try again.';
-    case 'auth/unauthorized-domain':
+    case 'auth/unauthorized-domain': {
+      const currentHost =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : 'aldubyane-web.github.io';
       return isAr
-        ? 'نطاق التشغيل الحالي غير مضاف ضمن النطاقات المصرح بها (Authorized domains) في Firebase Authentication لمشروع smart-site-inspector.'
-        : 'The current domain is not listed under Authorized domains in Firebase Authentication for smart-site-inspector.';
+        ? `لتمكين الدخول بحساب Google على النطاق (${currentHost})، أضف هذا النطاق مرة واحدة في Firebase Console لمشروع smart-site-inspector عبر: Authentication ثم Settings ثم Authorized domains ثم Add domain، أو استخدم الدخول بالبريد الإلكتروني / الدخول التجريبي.`
+        : `To enable Google Sign-In on (${currentHost}), add this domain once in Firebase Console for smart-site-inspector under Authentication > Settings > Authorized domains > Add domain, or use Email Sign-In / Quick Demo Mode.`;
+    }
     case 'auth/invalid-api-key':
     case 'auth/api-key-not-valid.-please-pass-a-valid-api-key.':
     case 'auth/configuration-not-found':

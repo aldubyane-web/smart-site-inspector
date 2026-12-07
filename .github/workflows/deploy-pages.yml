@@ -34,7 +34,6 @@ jobs:
         env:
           BASE_PATH: /smart-site-inspector/
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
-          VITE_FIREBASE_DATABASE_ID: ${{ secrets.VITE_FIREBASE_DATABASE_ID }}
 
       - name: Prepare static GitHub Pages output
         run: |
