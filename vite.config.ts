@@ -5,7 +5,9 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 function resolveBasePath(): string {
-  const raw = (process.env.BASE_PATH || '/').trim();
+  const defaultBase =
+    process.env.GITHUB_ACTIONS === 'true' ? '/smart-site-inspector/' : '/';
+  const raw = (process.env.BASE_PATH || defaultBase).trim();
   if (!raw || raw === '/') return '/';
   return `/${raw.replace(/^\/+|\/+$/g, '')}/`;
 }

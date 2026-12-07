@@ -1,6 +1,12 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer, type Firestore } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  doc,
+  getDocFromServer,
+  type Firestore,
+} from 'firebase/firestore';
 
 export enum OperationType {
   CREATE = 'create',
@@ -54,12 +60,24 @@ let authInstance: Auth | null = null;
 if (isFirebaseConfigured) {
   try {
     appInstance = initializeApp(firebaseConfig);
-    dbInstance = envDatabaseId
-      ? getFirestore(appInstance, envDatabaseId)
-      : getFirestore(appInstance);
+    try {
+      dbInstance = envDatabaseId
+        ? initializeFirestore(
+            appInstance,
+            { experimentalAutoDetectLongPolling: true },
+            envDatabaseId
+          )
+        : initializeFirestore(appInstance, {
+            experimentalAutoDetectLongPolling: true,
+          });
+    } catch {
+      dbInstance = envDatabaseId
+        ? getFirestore(appInstance, envDatabaseId)
+        : getFirestore(appInstance);
+    }
     authInstance = getAuth(appInstance);
   } catch (error) {
-    console.error('Firebase initialization failed:', error);
+    console.warn('Firebase initialization notice:', error);
     appInstance = null;
     dbInstance = null;
     authInstance = null;
@@ -95,17 +113,20 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  console.warn('Firestore Operation Notice:', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));
 }
 
 async function testConnection() {
   if (!isFirebaseConfigured || !db) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration for smart-site-inspector.');
+      console.warn(
+        'Firestore connectivity notice: unable to reach Firestore for smart-site-inspector (verify Firestore Database is created and reachable).'
+      );
     }
   }
 }
